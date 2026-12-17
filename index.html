@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EV SOC Random Forest Lab — Simulador VS Code</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#simulacao" class="brand"> UTFPR - PPGEE-PG - Universidade Tecnológica Federal do Paraná  </a>
+      <nav class="nav-links">
+        <a href="#simulacao">Simulação</a>
+        <a href="#curvas">Curvas</a>
+        <a href="#cloud-excel">Cloud &amp; Excel</a>
+        <a href="#entregaveis">Entregáveis</a>
+        <a href="#entregaveis" id="navGeminiLink">Gemini API</a>
+      </nav>
+      <button type="button" id="btnDownloadModel" class="btn btn-dark">Baixar INT8 JSON</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="protocolBanner" class="alert-banner hidden">
+      Abra esta pasta no <strong>VS Code</strong> usando a extensão <strong>Live Server</strong> (ou execute <code>npx serve .</code> / <code>python3 -m http.server 5500</code>) para carregar os arquivos JSON externos via HTTP.
+    </div>
+
+    <section id="simulacao" class="section-stack">
+      <div class="hero-row">
+        <div>
+          <h1>Estimação de State of Charge (SOC) por Random Forest &amp; INT8 -  Modelo  BMW I3</h1>
+          <p class="subtitle">
+            Framework animado baseado em Mohd Herwan Sulaiman &amp; Zuriani Mustaffa (2024), simulando temperatura da bateria, temperatura ambiente, tensão e corrente sobre a base A123 (DST, US06, FUDS).
+          </p>
+        </div>
+        <div class="meta-strip" id="metaStrip">
+          Dataset: A123 25°C · Validação: k=5 CV · <span id="sampleCounter">Amostra #1/160</span>
+        </div>
+      </div>
+
+      <!-- Calibration Toolbar -->
+      <div class="toolbar card">
+        <div class="toolbar-group">
+          <div class="segmented-wrap">
+            <span class="seg-label">Célula:</span>
+            <div class="segmented" id="cellSelector">
+              <button type="button" data-cell="A1-007">A1-007</button>
+              <button type="button" data-cell="A1-008" class="active">A1-008</button>
+            </div>
+          </div>
+
+          <div class="segmented-wrap">
+            <span class="seg-label">Ciclo:</span>
+            <div class="segmented" id="profileSelector">
+              <button type="button" data-profile="DST" class="active">DST</button>
+              <button type="button" data-profile="US06">US06</button>
+              <button type="button" data-profile="FUDS">FUDS</button>
+            </div>
+          </div>
+
+          <div class="segmented-wrap">
+            <span class="seg-label">Árvores RF:</span>
+            <div class="segmented" id="treesSelector">
+              <button type="button" data-trees="25" class="active">25</button>
+              <button type="button" data-trees="50">50</button>
+              <button type="button" data-trees="75">75</button>
+              <button type="button" data-trees="100">100</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <button type="button" id="btnPlay" class="btn btn-primary">Iniciar Playback</button>
+          <div class="segmented" id="speedSelector">
+            <button type="button" data-speed="1" class="active">1x</button>
+            <button type="button" data-speed="5">5x</button>
+            <button type="button" data-speed="15">15x</button>
+          </div>
+          <button type="button" id="btnReset" class="btn btn-outline" title="Reiniciar ciclo">Reiniciar</button>
+        </div>
+      </div>
+
+      <!-- Asymmetric Split Console -->
+      <div class="split-console">
+        <aside class="card control-panel">
+          <div class="panel-header">
+            <h2>Parâmetros de Entrada (4D)</h2>
+            <span class="mono-muted" id="modeTag">Sincronizado CSV</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="inV">Tensão Terminal (V)</label>
+              <span class="mono-val" id="lblV">3.320 V</span>
+            </div>
+            <input id="inV" type="range" min="1.95" max="3.75" step="0.005" value="3.32" />
+            <div class="slider-bounds"><span>1.95 V</span><span>3.30 V</span><span>3.75 V</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="inI">Corrente Elétrica (A)</label>
+              <span class="mono-val" id="lblI">-0.480 A</span>
+            </div>
+            <input id="inI" type="range" min="-3.85" max="2.05" step="0.02" value="-0.48" />
+            <div class="slider-bounds"><span>-3.85 A</span><span>0 A</span><span>+2.05 A</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="inTb">Temperatura da Bateria (°C)</label>
+              <span class="mono-val" id="lblTb">27.10 °C</span>
+            </div>
+            <input id="inTb" type="range" min="15.0" max="42.0" step="0.1" value="27.1" />
+            <div class="slider-bounds"><span>15.0 °C</span><span>27.0 °C</span><span>42.0 °C</span></div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="inTa">Temperatura Ambiente (°C)</label>
+              <span class="mono-val" id="lblTa">25.0 °C</span>
+            </div>
+            <input id="inTa" type="range" min="-5.0" max="42.0" step="0.5" value="25.0" />
+            <div class="slider-bounds"><span>-5.0 °C</span><span>25.0 °C</span><span>42.0 °C</span></div>
+          </div>
+
+          <div class="preset-block">
+            <div class="preset-title">Cenários Rápidos de Teste</div>
+            <div class="preset-grid">
+              <button type="button" class="preset-btn" data-preset="3.55,0,27.0,25.0">Carga Plena (100%)</button>
+              <button type="button" class="preset-btn" data-preset="3.16,-0.48,27.1,25.0">Platô OCV (3.16V)</button>
+              <button type="button" class="preset-btn" data-preset="3.55,1.45,27.3,25.0">Frenagem Regen</button>
+              <button type="button" class="preset-btn" data-preset="2.25,-2.5,29.8,5.0">Descarga a 5 °C</button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="viewport-col">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-label" id="kpiRfLabel">SOC Nuvem · RF FP32 (25 árvores)</div>
+              <div class="kpi-value"><span id="valFp32">--</span><span class="kpi-unit">%</span></div>
+              <div class="kpi-sub" id="subFp32">Latência Nuvem: -- ms</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">SOC Edge · Raspberry Pi INT8</div>
+              <div class="kpi-value cyan"><span id="valInt8">--</span><span class="kpi-unit">%</span></div>
+              <div class="kpi-sub" id="subInt8">Δ Quantização: --% · -- µs</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">Referência Excel/CSV (SOC_ref)</div>
+              <div class="kpi-value"><span id="valExcel">--</span><span class="kpi-unit" id="unitExcel">%</span></div>
+              <div class="kpi-sub" id="subExcel">Erro (RF − Excel): --</div>
+            </div>
+            <div class="card kpi-card">
+              <div class="kpi-label">Baseline ELM (Comparativo)</div>
+              <div class="kpi-value amber"><span id="valElm">--</span><span class="kpi-unit">%</span></div>
+              <div class="kpi-sub" id="subElm">Gradiente ΔT: -- °C</div>
+            </div>
+          </div>
+
+          <!-- Animated EV Schematic & 25-Tree Ensemble -->
+          <div class="card schematic-card">
+            <div class="panel-header">
+              <div>
+                <strong>Esquema Eletrotérmico &amp; Votação Random Forest</strong>
+                <span class="mono-muted" id="streamStatus"> · ○ Inspeção Interativa</span>
+              </div>
+              <div class="mono-muted">Regime: <strong id="regimeLabel">Descarga Ativa</strong></div>
+            </div>
+
+            <div class="schematic-grid">
+              <div class="svg-wrap">
+                <svg viewBox="0 0 640 240" class="battery-svg" role="img" aria-label="Célula de bateria animada">
+                  <rect x="14" y="14" width="612" height="212" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-dasharray="4 4" />
+                  <text id="svgAmbText" x="28" y="34" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">AMBIENTE EXTERNO: 25.0 °C</text>
+                  <text id="svgBatText" x="612" y="34" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#059669" font-weight="600">T_BATERIA: 27.10 °C</text>
+
+                  <rect x="44" y="62" width="260" height="130" rx="8" fill="#F8FAFC" stroke="#0F172A" stroke-width="2" />
+                  <rect x="304" y="96" width="12" height="24" rx="2" fill="#DC2626" />
+                  <text id="svgVoltText" x="322" y="112" font-size="11" font-family="JetBrains Mono, monospace" fill="#0F172A">+ 3.320 V</text>
+                  <rect x="304" y="138" width="12" height="24" rx="2" fill="#0F172A" />
+                  <text x="322" y="154" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">− GND</text>
+
+                  <rect x="54" y="72" width="240" height="82" rx="4" fill="#E2E8F0" />
+                  <rect id="svgSocBar" x="54" y="72" width="120" height="82" rx="4" fill="#0284C7" />
+                  <line x1="114" y1="72" x2="114" y2="154" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5" />
+                  <line x1="174" y1="72" x2="174" y2="154" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5" />
+                  <line x1="234" y1="72" x2="234" y2="154" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5" />
+                  <text id="svgSocText" x="174" y="120" text-anchor="middle" font-size="22" font-family="JetBrains Mono, monospace" font-weight="700" fill="#FFFFFF">50.0%</text>
+
+                  <rect x="54" y="164" width="240" height="16" rx="3" fill="#F1F5F9" />
+                  <rect id="svgThermalBar" x="54" y="164" width="110" height="16" rx="3" fill="#059669" />
+                  <text x="60" y="176" font-size="10" font-family="JetBrains Mono, monospace" fill="#FFFFFF">NÚCLEO TÉRMICO</text>
+
+                  <path id="svgCurrentBus" d="M 316 108 H 435 V 148 H 316" fill="none" stroke="#0284C7" stroke-width="3" stroke-dasharray="8 4" class="bus-discharge" />
+
+                  <rect x="435" y="74" width="168" height="112" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" />
+                  <text x="519" y="96" text-anchor="middle" font-size="11" font-weight="600" fill="#0F172A">BMS + Inversor EV</text>
+                  <text id="svgCurrText" x="519" y="122" text-anchor="middle" font-size="18" font-family="JetBrains Mono, monospace" font-weight="700" fill="#0284C7">-0.480 A</text>
+                  <text id="svgPowerText" x="519" y="144" text-anchor="middle" font-size="10" font-family="JetBrains Mono, monospace" fill="#64748B">Potência: -1.59 W</text>
+                  <text x="519" y="168" text-anchor="middle" font-size="10" font-family="JetBrains Mono, monospace" fill="#475569">OBD-II 1 Hz → RF INT8</text>
+                </svg>
+              </div>
+
+              <div class="ensemble-col">
+                <div class="subbox">
+                  <div class="subbox-head">
+                    <span>Votação do Ensemble (25 Árvores)</span>
+                    <span class="mono-muted" id="ensembleMeanLbl">Média: --%</span>
+                  </div>
+                  <div class="tree-bars" id="treeBarsContainer"></div>
+                  <div class="tree-axis">
+                    <span>Árvore #1</span><span>Bagging (Breiman)</span><span>Árvore #25</span>
+                  </div>
+                </div>
+
+                <div class="subbox white">
+                  <div class="subbox-head">
+                    <span>Registradores INT8 [-128 .. +127]</span>
+                    <span class="mono-muted">8-bit</span>
+                  </div>
+                  <div class="reg-grid">
+                    <div class="reg-box"><span>qV</span><strong id="regQv">0</strong></div>
+                    <div class="reg-box"><span>qI</span><strong id="regQi">0</strong></div>
+                    <div class="reg-box"><span>qTb</span><strong id="regQtb">0</strong></div>
+                    <div class="reg-box"><span>qTa</span><strong id="regQta">0</strong></div>
+                    <div class="reg-box accent"><span>qSOC</span><strong id="regQsoc">0</strong></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dual-Axis SVG Charts -->
+    <section id="curvas" class="card section-pad">
+      <div class="panel-header wrap">
+        <div>
+          <h2>Comparação Temporal de Estimação SOC &amp; Resíduos</h2>
+          <p class="subtitle-sm" id="chartSubtitle">Célula A1-008 · Ciclo DST · 25 árvores vs ELM Baseline · Clique no gráfico para posicionar</p>
+        </div>
+        <div class="legend">
+          <span><i class="swatch solid-dark"></i>SOC_ref (Excel/CSV)</span>
+          <span><i class="swatch solid-cyan"></i>RF FP32 (Nuvem)</span>
+          <span><i class="swatch dashed-green"></i>RF INT8 (Edge)</span>
+          <span><i class="swatch dotted-amber"></i>ELM Baseline</span>
+        </div>
+      </div>
+
+      <div class="crosshair-hud" id="crosshairHud">Passe o mouse ou clique no gráfico para inspecionar os pontos exatos.</div>
+
+      <svg id="chartSoc" viewBox="0 0 920 250" class="chart-svg"></svg>
+      <svg id="chartErr" viewBox="0 0 920 170" class="chart-svg chart-err"></svg>
+    </section>
+
+    <!-- Cloud vs Excel/CSV Section -->
+    <section id="cloud-excel" class="card section-pad">
+      <div class="panel-header wrap">
+        <div>
+          <h2>Processamento em Nuvem vs Base Excel / CSV</h2>
+          <p class="subtitle-sm">Sincroniza o lote A123 ou importa qualquer arquivo CSV exportado do Excel comparando FP32 (Nuvem) e INT8 (Edge) com SOC_ref.</p>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" id="btnSyncBatch" class="btn btn-primary">Sincronizar Lote A123 em Nuvem</button>
+          <label class="btn btn-outline file-label">
+            Importar CSV do Excel
+            <input type="file" id="csvUploadInput" accept=".csv,.txt" class="sr-only" />
+          </label>
+          <button type="button" id="btnExportCsv" class="btn btn-outline hidden">Exportar Excel (.csv)</button>
+        </div>
+      </div>
+
+      <div id="batchSummaryGrid" class="kpi-grid hidden"></div>
+      <div id="batchTableWrap" class="table-wrap hidden"></div>
+      <div id="batchEmpty" class="empty-box">
+        Clique em "Sincronizar Lote A123 em Nuvem" ou importe <code>data/dataset_a123_sample.csv</code> para visualizar a comparação linha a linha.
+      </div>
+    </section>
+
+    <!-- 7 Engineering Deliverables Hub -->
+    <section id="entregaveis" class="card section-pad">
+      <div class="panel-header wrap">
+        <div>
+          <h2>Entregáveis do Framework (Projeto Final)</h2>
+          <p class="subtitle-sm">Arquitetura, dataset preparado, modelo INT8, runtime Raspberry Pi, prompt AI Studio, testes ao vivo e relatório técnico.</p>
+        </div>
+      </div>
+
+      <div class="tabs-bar" id="deliverableTabs">
+        <button type="button" data-tab="01" class="active">01. Requirements &amp; Architecture</button>
+        <button type="button" data-tab="02">02. Prepared Dataset</button>
+        <button type="button" data-tab="03">03. Trained &amp; INT8 Model</button>
+        <button type="button" data-tab="04">04. Raspberry Pi App</button>
+        <button type="button" data-tab="05">05. AI Studio &amp; Gemini API</button>
+        <button type="button" data-tab="06">06. Latency &amp; Robustness Tests</button>
+        <button type="button" data-tab="07">07. GitHub &amp; Technical Report</button>
+      </div>
+
+      <div id="deliverableContent" class="deliverable-body"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>Projeto Final · Estimação de SOC para Veículos Elétricos usando Random Forest (Sulaiman &amp; Mustaffa, 2024)</span>
+      <a href="https://doi.org/10.1016/j.geits.2024.100177" target="_blank" rel="noreferrer">DOI: 10.1016/j.geits.2024.100177</a>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

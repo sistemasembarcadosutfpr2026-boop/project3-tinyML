@@ -1,0 +1,16 @@
+<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor SOC</title><style>
+body{font-family:Arial,sans-serif;background:#eff4f2;color:#173c30;margin:0;padding:24px}
+main{max-width:480px;margin:8vh auto;background:white;border-radius:18px;padding:26px;box-shadow:0 8px 30px #1233;text-align:center}
+h1{font-size:1.4rem}.value{font-size:4rem;font-weight:700;color:#16754f;margin:20px 0}
+small{color:#536b60}.tag{display:inline-block;padding:7px 12px;border-radius:20px;background:#e4f2e9}
+</style><main><h1>Monitor de carga — leitura passiva</h1><div class="value" id="soc">--.-%</div>
+<div class="tag" id="status">A aguardar dados do Nano</div><p><small>Actualização automática · sem comandos de controlo</small></p></main>
+<script>
+async function refresh(){try{const r=await fetch('/status',{cache:'no-store'});const d=await r.json();
+ document.getElementById('soc').textContent=d.valid?d.soc.toFixed(1)+'%':'--.-%';
+ document.getElementById('status').textContent=d.valid?'SOC recebido recentemente':'Sem SOC recente — verificar CAN/configuração';
+}catch(e){document.getElementById('status').textContent='Ligação local indisponível';}}
+refresh();setInterval(refresh,1000);
+</script></html>
+) 
